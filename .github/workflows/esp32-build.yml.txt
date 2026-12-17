@@ -1,0 +1,133 @@
+# Save as: .github/workflows/esp32-build.yml  (private repo)
+name: ESP32 Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: "Unique build id (app generates it)"
+        required: true
+        type: string
+
+# App finds its run using this title
+run-name: ${{ inputs.build_id }}
+
+permissions:
+  contents: write
+
+env:
+  CORE_VERSION: "2.0.14"
+  GFX_VERSION: "1.4.9"
+  # ESP32-S3 N16R8 = 16MB flash (quad) + 8MB OPI PSRAM
+  FQBN: "esp32:esp32:esp32s3:CDCOnBoot=cdc,PSRAM=opi,FlashSize=16M,PartitionScheme=huge_app"
+  APP_MAX_BYTES: "3145728"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare sketch
+        run: |
+          SRC="jobs/${{ inputs.build_id }}/sketch"
+          test -d "$SRC" || { echo "No sketch folder at $SRC"; exit 1; }
+          INO=$(ls "$SRC"/*.ino | head -n1)
+          NAME=$(basename "$INO" .ino)
+          mkdir -p "work/$NAME"
+          cp -r "$SRC"/. "work/$NAME/"
+
+          if [ ! -f "work/$NAME/partitions.csv" ]; then
+            if [ -f "partitions.csv" ]; then
+              cp partitions.csv "work/$NAME/partitions.csv"
+            else
+              echo "No partitions.csv found (sketch folder or repo root)"; exit 1
+            fi
+          fi
+
+          echo "SKETCH_DIR=work/$NAME" >> "$GITHUB_ENV"
+          echo "SKETCH_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "Sketch: $NAME"
+          ls -la "work/$NAME"
+          echo "--- partitions.csv ---"
+          cat "work/$NAME/partitions.csv"
+
+      - name: Cache Arduino core and libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-${{ env.CORE_VERSION }}-${{ env.GFX_VERSION }}
+
+      - name: Setup arduino-cli
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 core and libraries
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@${CORE_VERSION}
+          arduino-cli lib install "GFX Library for Arduino@${GFX_VERSION}"
+
+      - name: Compile
+        run: |
+          set -o pipefail
+          mkdir -p out
+          arduino-cli compile \
+            --fqbn "$FQBN" \
+            --build-property "upload.maximum_size=${APP_MAX_BYTES}" \
+            --output-dir out \
+            --warnings none \
+            "$SKETCH_DIR" 2>&1 | tee out/build.log
+
+      - name: Collect binaries
+        if: success()
+        run: |
+          cd out
+
+          # arduino-cli may already create *.merged.bin. If not, build it with esptool.
+          # Layout for ESP32-S3: 0x0 bootloader, 0x8000 partitions, 0xe000 boot_app0, 0x10000 app
+          if ! ls ./*.merged.bin >/dev/null 2>&1; then
+            BOOT_APP0=$(find ~/.arduino15/packages/esp32 -name "boot_app0.bin" | head -n1)
+            ESPTOOL=$(find ~/.arduino15/packages/esp32 -name "esptool.py" | head -n1)
+            if [ -n "$ESPTOOL" ] && [ -n "$BOOT_APP0" ]; then
+              python3 "$ESPTOOL" --chip esp32s3 merge_bin \
+                -o "${SKETCH_NAME}.ino.merged.bin" \
+                --flash_mode dio --flash_freq 80m --flash_size 16MB \
+                0x0 "${SKETCH_NAME}.ino.bootloader.bin" \
+                0x8000 "${SKETCH_NAME}.ino.partitions.bin" \
+                0xe000 "$BOOT_APP0" \
+                0x10000 "${SKETCH_NAME}.ino.bin" || echo "merge_bin failed (app .bin is still available)"
+            fi
+          fi
+
+          ls -la
+          for f in *.ino.bin *.ino.merged.bin; do
+            if [ -f "$f" ]; then
+              echo "$f $(stat -c%s "$f") bytes"
+            fi
+          done
+
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: |
+            out/*.bin
+            out/build.log
+          retention-days: 3
+
+      - name: Remove job files from repo
+        if: always()
+        run: |
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git pull --rebase || true
+          git rm -r -q --ignore-unmatch "jobs/${{ inputs.build_id }}"
+          git commit -m "cleanup ${{ inputs.build_id }}" || exit 0
+          git push || true
