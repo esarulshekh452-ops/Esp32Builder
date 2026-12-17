@@ -21,11 +21,11 @@ No laptop or desktop IDE required for building.
 
 <br>
 
-<a href="./Esp32Builder.apk"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20%20DOWNLOAD%20APK-2DD4BF?style=for-the-badge&labelColor=0B1220&color=2DD4BF" alt="Download APK" height="56"></a>
+<a href="./Esp32Builder.apk?raw=true"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20%20DOWNLOAD%20APK-2DD4BF?style=for-the-badge&labelColor=0B1220&color=2DD4BF" alt="Download APK" height="56"></a>
 &nbsp;&nbsp;
-<a href="./"><img src="https://img.shields.io/badge/VIEW%20REPOSITORY-8B5CF6?style=for-the-badge&logo=github&logoColor=white&labelColor=0B1220&color=8B5CF6" alt="View repository" height="56"></a>
+<a href="#installation-and-setup"><img src="https://img.shields.io/badge/SETUP%20GUIDE-8B5CF6?style=for-the-badge&logo=readthedocs&logoColor=white&labelColor=0B1220&color=8B5CF6" alt="Setup guide" height="56"></a>
 
-<sub>The APK (<code>Esp32Builder.apk</code>) lives in the root of this repository. Open the file and tap <b>Download raw file</b>.</sub>
+<sub>The APK (<code>Esp32Builder.apk</code>) lives in the root of this repository. Tapping the button starts the download directly.</sub>
 
 <br>
 
@@ -246,7 +246,7 @@ The workflow is saved as `.github/workflows/esp32-build.yml`. It is started with
 
 ### Step 1. Install the app
 
-Download `Esp32Builder.apk` from this repository and install it on your Android phone. You may need to allow installs from your browser or file manager.
+[Download `Esp32Builder.apk`](./Esp32Builder.apk?raw=true) from this repository and install it on your Android phone. You may need to allow installs from your browser or file manager.
 
 ### Step 2. Prepare your GitHub repository
 
